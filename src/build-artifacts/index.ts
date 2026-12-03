@@ -17,6 +17,8 @@ import {
   type ServiceRepositoryProps,
   serviceRepositoryLifecycleRules,
   serviceRepositoryName,
+  serviceRepositoryTagMutability,
+  validateMutableTags,
   validateServiceRepositories,
   validateServiceRepositoryName,
 } from "./service-repositories"
@@ -58,9 +60,10 @@ interface Props {
   /**
    * One ECR repository per service, named `services/<name>`.
    *
-   * Each repository has immutable tags and is kept by AWS when it is
-   * removed from this list or the stack is deleted. Adding it back
-   * afterwards fails until the existing repository is imported or deleted.
+   * Each repository has immutable tags, except {@link mutableTags}, and is
+   * kept by AWS when it is removed from this list or the stack is deleted.
+   * Adding it back afterwards fails until the existing repository is
+   * imported or deleted.
    *
    * Lifecycle rules, in priority order:
    * - Untagged images expire after 10 days.
@@ -75,6 +78,21 @@ interface Props {
    * @default - no service repositories are created
    */
   serviceRepositories?: ServiceRepositoryProps[]
+  /**
+   * Tags that may be overwritten in the service repositories, such as
+   * `latest` or a build cache tag. Each entry is a pattern in which `*`
+   * matches any characters. Every other tag stays immutable.
+   *
+   * A task definition should not refer to one of these tags. ECS pulls the
+   * image again whenever it starts a task, so tasks of one service could run
+   * different images.
+   *
+   * At most 5 literal patterns, none of which may match every tag.
+   *
+   * @example ["latest", "buildcache"]
+   * @default - every tag is immutable
+   */
+  mutableTags?: string[]
   /**
    * Let Aikido scan the service repositories.
    *
@@ -186,6 +204,10 @@ export const validateProps = (props: Props): string[] => {
     ...(props.aikido ? validateAikidoScannerRoleProps(props.aikido) : []),
     ...(props.aikido && !props.serviceRepositories?.length
       ? ["Aikido can only scan service repositories, but none were given"]
+      : []),
+    ...validateMutableTags(props.mutableTags ?? []),
+    ...(props.mutableTags?.length && !props.serviceRepositories?.length
+      ? ["Mutable tags only apply to service repositories, but none were given"]
       : []),
   ]
   if (
@@ -347,7 +369,7 @@ export class BuildArtifacts extends constructs.Construct {
     const serviceEcrRepos = serviceRepositories.map((service) => {
       const repo = new ecr.Repository(serviceRepositoriesScope, service.name, {
         repositoryName: serviceRepositoryName(service.name),
-        imageTagMutability: ecr.TagMutability.IMMUTABLE,
+        ...serviceRepositoryTagMutability(props.mutableTags ?? []),
         removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
         lifecycleRules: serviceRepositoryLifecycleRules(),
       })
