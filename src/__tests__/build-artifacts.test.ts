@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { cdkTemplate, configureCdkSnapshots } from "@liflig/cdk-snapshot/node"
-import { App, CfnParameter, Stack } from "aws-cdk-lib"
+import { App, CfnParameter, Lazy, Stack } from "aws-cdk-lib"
 import { Match, Template } from "aws-cdk-lib/assertions"
 import * as iam from "aws-cdk-lib/aws-iam"
 import {
@@ -898,5 +898,143 @@ test("should fail validation on Aikido without service repositories", () => {
   })
   assert.deepStrictEqual(errors, [
     "Aikido can only scan service repositories, but none were given",
+  ])
+})
+
+test("build-artifacts with mutable tags in service repositories", (t) => {
+  t.assert.snapshot(
+    cdkTemplate(serviceRepositoriesStack({ mutableTags: ["latest"] })),
+  )
+})
+
+const tagMutabilityByRepository = (stack: Stack) =>
+  Object.fromEntries(
+    Object.values(
+      Template.fromStack(stack).findResources("AWS::ECR::Repository"),
+    ).map((resource) => [
+      resource.Properties.RepositoryName,
+      {
+        mutability: resource.Properties.ImageTagMutability,
+        filters: resource.Properties.ImageTagMutabilityExclusionFilters,
+      },
+    ]),
+  )
+
+test("should let every service repository overwrite only the mutable tags", () => {
+  const filters = [
+    {
+      ImageTagMutabilityExclusionFilterType: "WILDCARD",
+      ImageTagMutabilityExclusionFilterValue: "latest",
+    },
+    {
+      ImageTagMutabilityExclusionFilterType: "WILDCARD",
+      ImageTagMutabilityExclusionFilterValue: "cache-*",
+    },
+  ]
+  assert.deepStrictEqual(
+    tagMutabilityByRepository(
+      serviceRepositoriesStack({ mutableTags: ["latest", "cache-*"] }),
+    ),
+    {
+      "services/my-service": {
+        mutability: "IMMUTABLE_WITH_EXCLUSION",
+        filters,
+      },
+      "services/other-service": {
+        mutability: "IMMUTABLE_WITH_EXCLUSION",
+        filters,
+      },
+    },
+  )
+})
+
+test("should keep every tag immutable when no mutable tags are given", () => {
+  const immutable = { mutability: "IMMUTABLE", filters: undefined }
+  for (const mutableTags of [undefined, []]) {
+    assert.deepStrictEqual(
+      tagMutabilityByRepository(serviceRepositoriesStack({ mutableTags })),
+      {
+        "services/my-service": immutable,
+        "services/other-service": immutable,
+      },
+    )
+  }
+})
+
+test("should accept as many and as long mutable tag patterns as ECR allows", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [{ name: "my-service" }],
+    mutableTags: ["a".repeat(128), "b", "c", "d", "e*"],
+  })
+  assert.deepStrictEqual(errors, [])
+})
+
+test("should fail validation on mutable tag patterns that ECR rejects", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [{ name: "my-service" }],
+    mutableTags: ["latest", "", "feature/*", "a".repeat(129)],
+  })
+  assert.deepStrictEqual(errors, [
+    "Mutable tag pattern '' must be 1 to 128 letters, digits, '.', '_', '-' or '*'",
+    "Mutable tag pattern 'feature/*' must be 1 to 128 letters, digits, '.', '_', '-' or '*'",
+    `Mutable tag pattern '${"a".repeat(129)}' must be 1 to 128 letters, digits, '.', '_', '-' or '*'`,
+  ])
+})
+
+test("should fail validation on more mutable tag patterns than ECR allows", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [{ name: "my-service" }],
+    mutableTags: ["a", "b", "c", "d", "e", "f"],
+  })
+  assert.deepStrictEqual(errors, [
+    "At most 5 mutable tag patterns are allowed, but 6 were given",
+  ])
+})
+
+test("should fail validation on a mutable tag pattern listed twice", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [{ name: "my-service" }],
+    mutableTags: ["latest", "latest"],
+  })
+  assert.deepStrictEqual(errors, [
+    "Mutable tag pattern 'latest' is listed more than once",
+  ])
+})
+
+test("should fail validation on mutable tags without service repositories", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    ecrRepositoryName: "my-ecr-repo",
+    mutableTags: ["latest"],
+  })
+  assert.deepStrictEqual(errors, [
+    "Mutable tags only apply to service repositories, but none were given",
+  ])
+})
+
+test("should fail validation on a mutable tag pattern that matches every tag", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [{ name: "my-service" }],
+    mutableTags: ["*", "**", "latest-*"],
+  })
+  assert.deepStrictEqual(errors, [
+    "Mutable tag pattern '*' matches every tag, which makes every tag mutable",
+    "Mutable tag pattern '**' matches every tag, which makes every tag mutable",
+  ])
+})
+
+test("should fail validation on a mutable tag pattern that is a token", () => {
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [{ name: "my-service" }],
+    mutableTags: ["latest", Lazy.string({ produce: () => "*" })],
+  })
+  assert.deepStrictEqual(errors, [
+    "Mutable tag patterns must be literal strings, not tokens",
   ])
 })

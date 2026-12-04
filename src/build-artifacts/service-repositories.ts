@@ -25,6 +25,9 @@ const SERVICE_REPOSITORY_PREFIX = "services/"
 const MAX_REPOSITORY_NAME_LENGTH = 256
 const NAME_PATTERN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/
 const OWNER_PATTERN = /^[a-zA-Z0-9-]+$/
+const MAX_MUTABLE_TAGS = 5
+const MUTABLE_TAG_PATTERN = /^[0-9a-zA-Z._*-]{1,128}$/
+const MATCH_ALL_PATTERN = /^\*+$/
 
 const PULL_ACTIONS = [
   "ecr:BatchCheckLayerAvailability",
@@ -91,6 +94,63 @@ export const validateServiceRepositories = (
   }
   return errors
 }
+
+/**
+ * Returns a list of validation error messages. An empty list means the
+ * patterns are valid.
+ */
+export const validateMutableTags = (patterns: string[]): string[] => {
+  const resolved = patterns.filter(
+    (pattern) => !cdk.Token.isUnresolved(pattern),
+  )
+  const errors = [
+    ...(resolved.length < patterns.length
+      ? ["Mutable tag patterns must be literal strings, not tokens"]
+      : []),
+    ...resolved
+      .filter((pattern) => !MUTABLE_TAG_PATTERN.test(pattern))
+      .map(
+        (pattern) =>
+          `Mutable tag pattern '${pattern}' must be 1 to 128 letters, digits, '.', '_', '-' or '*'`,
+      ),
+    ...resolved
+      .filter((pattern) => MATCH_ALL_PATTERN.test(pattern))
+      .map(
+        (pattern) =>
+          `Mutable tag pattern '${pattern}' matches every tag, which makes every tag mutable`,
+      ),
+  ]
+  if (patterns.length > MAX_MUTABLE_TAGS) {
+    errors.push(
+      `At most ${MAX_MUTABLE_TAGS} mutable tag patterns are allowed, but ${patterns.length} were given`,
+    )
+  }
+  const duplicates = new Set(
+    patterns.filter((pattern, index) => patterns.indexOf(pattern) !== index),
+  )
+  for (const pattern of duplicates) {
+    errors.push(`Mutable tag pattern '${pattern}' is listed more than once`)
+  }
+  return errors
+}
+
+/**
+ * Makes every tag immutable except those matching `mutableTags`.
+ */
+export const serviceRepositoryTagMutability = (
+  mutableTags: string[],
+): Pick<
+  ecr.RepositoryProps,
+  "imageTagMutability" | "imageTagMutabilityExclusionFilters"
+> =>
+  mutableTags.length === 0
+    ? { imageTagMutability: ecr.TagMutability.IMMUTABLE }
+    : {
+        imageTagMutability: ecr.TagMutability.IMMUTABLE_WITH_EXCLUSION,
+        imageTagMutabilityExclusionFilters: mutableTags.map((pattern) =>
+          ecr.ImageTagMutabilityExclusionFilter.wildcard(pattern),
+        ),
+      }
 
 /**
  * The lifecycle rules of every service repository.

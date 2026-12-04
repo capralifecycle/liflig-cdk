@@ -5,7 +5,9 @@
 ## Service repositories
 
 - One ECR repository per service, named `services/<name>`, where `<name>` is the GitHub repository that builds the image. ECR only accepts lowercase letters and digits, separated by a single `.`, `_` or `-`.
-- Tags are immutable. Pushing a tag that already exists fails, so every build, including a re-run, needs a new tag.
+- Tags are immutable, except those matching `mutableTags`. Pushing an immutable tag that already exists fails, so every build, including a re-run, needs a new tag.
+- `mutableTags` lists up to 5 patterns for tags that may be overwritten in every service repository, such as `latest` or a build cache tag. `*` in a pattern matches any characters, but a pattern may not match every tag or be a token. A task definition should not refer to one of these tags: ECS pulls the image again whenever it starts a task, so tasks of one service could run different images.
+- Images with a mutable tag count towards the lifecycle rules like any other tagged image. Rule 3 ranks images by [push time](https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html), which ECR may not update when a tag is moved to an image that is already in the repository, so moving a mutable tag back to an older image does not reliably keep that image.
 - AWS keeps a repository that is removed from `serviceRepositories` or whose stack is deleted. Adding it back fails until the existing repository is imported with `cdk import` or deleted.
 - Construct IDs come from the name, so the order of the list does not matter.
 - Lifecycle rules, in priority order:
