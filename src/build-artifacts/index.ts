@@ -1,5 +1,6 @@
 import * as cdk from "aws-cdk-lib"
 import * as ecr from "aws-cdk-lib/aws-ecr"
+import * as ecs from "aws-cdk-lib/aws-ecs"
 import * as iam from "aws-cdk-lib/aws-iam"
 import * as s3 from "aws-cdk-lib/aws-s3"
 import * as constructs from "constructs"
@@ -22,6 +23,9 @@ import {
   validateServiceRepositories,
   validateServiceRepositoryName,
 } from "./service-repositories"
+import { ServiceRepositoryReference } from "./service-repository-reference"
+
+export type { DeployedImageEnvironment } from "./service-repositories"
 
 interface Props {
   /**
@@ -66,14 +70,21 @@ interface Props {
    * imported or deleted.
    *
    * Lifecycle rules, in priority order:
+   * - The 10 most recent images with a tag starting with `prod-` are kept.
+   * - The 10 most recent images with a tag starting with `staging-` are kept.
    * - Untagged images expire after 10 days.
    * - The 10 most recent images with a tag starting with `nd-` are kept.
-   * - The 50 most recent tagged images are kept, `nd-` images included.
+   * - The 100 most recent tagged images are kept, including those kept by
+   *   the rules above.
+   *
+   * `LifligCdkPipeline.markDeployedImages` adds the `prod-` and `staging-`
+   * tags to the images a stage has deployed.
    *
    * The CI roles may push to and pull from every service repository, and
    * {@link targetAccountIds} may pull from them.
-   * Use {@link BuildArtifacts.importServiceRepository} to reference one
-   * from another stack.
+   * Use {@link BuildArtifacts.serviceImage} or
+   * {@link BuildArtifacts.importServiceRepository} to reference one from
+   * another stack.
    *
    * @default - no service repositories are created
    */
@@ -221,6 +232,55 @@ export const validateProps = (props: Props): string[] => {
   return errors
 }
 
+interface ServiceRepositoryImportProps {
+  /**
+   * The ID of the account that holds the build artifacts.
+   */
+  account: string
+  /**
+   * The name of the service repository, without the `services/` prefix.
+   */
+  name: string
+  /**
+   * @default - the region of the stack that `scope` belongs to
+   */
+  region?: string
+}
+
+const importServiceRepository = (
+  scope: constructs.Construct,
+  id: string,
+  props: ServiceRepositoryImportProps,
+  tag: string | undefined,
+): ecr.IRepository => {
+  const errors = validateServiceRepositoryName(props.name)
+  if (errors.length > 0) {
+    throw new Error(`Invalid props were supplied: ${errors.join("; ")}`)
+  }
+  const repositoryName = serviceRepositoryName(props.name)
+  const region = props.region ?? cdk.Stack.of(scope).region
+  const repository = ecr.Repository.fromRepositoryAttributes(scope, id, {
+    repositoryName,
+    repositoryArn: cdk.Arn.format(
+      {
+        service: "ecr",
+        resource: "repository",
+        resourceName: repositoryName,
+        account: props.account,
+        region,
+      },
+      cdk.Stack.of(scope),
+    ),
+  })
+  new ServiceRepositoryReference(repository, "Reference", {
+    account: props.account,
+    region,
+    repositoryName,
+    tag,
+  })
+  return repository
+}
+
 /**
  * Create various artifacts used as part of Continuous Integration (CI).
  *
@@ -283,39 +343,39 @@ export class BuildArtifacts extends constructs.Construct {
   public static importServiceRepository(
     scope: constructs.Construct,
     id: string,
-    props: {
-      /**
-       * The ID of the account that holds the build artifacts.
-       */
-      account: string
-      /**
-       * The name of the service repository, without the `services/` prefix.
-       */
-      name: string
-      /**
-       * @default - the region of the stack that `scope` belongs to
-       */
-      region?: string
-    },
+    props: ServiceRepositoryImportProps,
   ): ecr.IRepository {
-    const errors = validateServiceRepositoryName(props.name)
-    if (errors.length > 0) {
-      throw new Error(`Invalid props were supplied: ${errors.join("; ")}`)
-    }
-    const repositoryName = serviceRepositoryName(props.name)
-    return ecr.Repository.fromRepositoryAttributes(scope, id, {
-      repositoryName,
-      repositoryArn: cdk.Arn.format(
-        {
-          service: "ecr",
-          resource: "repository",
-          resourceName: repositoryName,
-          account: props.account,
-          region: props.region,
-        },
-        cdk.Stack.of(scope),
-      ),
-    })
+    return importServiceRepository(scope, id, props, undefined)
+  }
+
+  /**
+   * The image with `tag` from a repository created through
+   * {@link Props.serviceRepositories}, for a container in a stack in any
+   * account.
+   *
+   * Use this instead of {@link importServiceRepository} and
+   * `ecs.ContainerImage.fromEcrRepository` when the stage that deploys the
+   * stack marks its images with `LifligCdkPipeline.markDeployedImages`, which
+   * finds the images this creates.
+   */
+  public static serviceImage(
+    scope: constructs.Construct,
+    id: string,
+    props: ServiceRepositoryImportProps & {
+      /**
+       * The tag of the image, as pushed by CI.
+       */
+      tag: string
+    },
+  ): ecs.ContainerImage {
+    const construct = new constructs.Construct(scope, id)
+    const repository = importServiceRepository(
+      construct,
+      "Repository",
+      props,
+      props.tag,
+    )
+    return ecs.ContainerImage.fromEcrRepository(repository, props.tag)
   }
 
   constructor(scope: constructs.Construct, id: string, props: Props) {

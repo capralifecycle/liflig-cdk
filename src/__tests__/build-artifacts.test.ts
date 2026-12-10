@@ -3,6 +3,7 @@ import { test } from "node:test"
 import { cdkTemplate, configureCdkSnapshots } from "@liflig/cdk-snapshot/node"
 import { App, CfnParameter, Lazy, Stack } from "aws-cdk-lib"
 import { Match, Template } from "aws-cdk-lib/assertions"
+import * as ecs from "aws-cdk-lib/aws-ecs"
 import * as iam from "aws-cdk-lib/aws-iam"
 import {
   BuildArtifacts,
@@ -435,7 +436,7 @@ test("should create service repositories with immutable tags that are retained o
   })
 })
 
-test("should expire untagged images and keep the most recent nd- and tagged images", () => {
+test("should keep deployed images first, then expire untagged images and keep the most recent nd- and tagged images", () => {
   const repositories = Template.fromStack(
     serviceRepositoriesStack(),
   ).findResources("AWS::ECR::Repository")
@@ -455,24 +456,38 @@ test("should expire untagged images and keep the most recent nd- and tagged imag
     [
       {
         priority: 1,
+        tagStatus: "tagged",
+        tagPrefixList: ["prod-"],
+        countType: "imageCountMoreThan",
+        countNumber: 10,
+      },
+      {
+        priority: 2,
+        tagStatus: "tagged",
+        tagPrefixList: ["staging-"],
+        countType: "imageCountMoreThan",
+        countNumber: 10,
+      },
+      {
+        priority: 3,
         tagStatus: "untagged",
         countType: "sinceImagePushed",
         countNumber: 10,
         countUnit: "days",
       },
       {
-        priority: 2,
+        priority: 4,
         tagStatus: "tagged",
         tagPrefixList: ["nd-"],
         countType: "imageCountMoreThan",
         countNumber: 10,
       },
       {
-        priority: 3,
+        priority: 5,
         tagStatus: "tagged",
         tagPatternList: ["*"],
         countType: "imageCountMoreThan",
-        countNumber: 50,
+        countNumber: 100,
       },
     ],
   )
@@ -629,6 +644,71 @@ test("should import a service repository from the build account", () => {
   assert.match(
     stack.resolve(repository.repositoryUri)["Fn::Join"][1].join(""),
     /^111111111111\.dkr\.ecr\.eu-west-1\..*\/services\/my-service$/,
+  )
+})
+
+test("should use the image with the given tag from a service repository in the build account", () => {
+  const app = new App()
+  const stack = new Stack(app, "Stack", {
+    env: { account: "222222222222", region: "eu-west-1" },
+  })
+  const taskDefinition = new ecs.FargateTaskDefinition(stack, "Task")
+  taskDefinition.addContainer("Container", {
+    image: BuildArtifacts.serviceImage(stack, "Image", {
+      account: "111111111111",
+      name: "my-service",
+      tag: "build-1",
+    }),
+  })
+  const template = Template.fromStack(stack)
+  template.hasResourceProperties("AWS::ECS::TaskDefinition", {
+    ContainerDefinitions: [
+      {
+        Image: {
+          "Fn::Join": [
+            "",
+            [
+              "111111111111.dkr.ecr.eu-west-1.",
+              { Ref: "AWS::URLSuffix" },
+              "/services/my-service:build-1",
+            ],
+          ],
+        },
+      },
+    ],
+  })
+  template.hasResourceProperties("AWS::IAM::Policy", {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Action: Match.arrayWith(["ecr:BatchGetImage"]),
+          Resource: {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                { Ref: "AWS::Partition" },
+                ":ecr:eu-west-1:111111111111:repository/services/my-service",
+              ],
+            ],
+          },
+        }),
+      ]),
+    },
+  })
+})
+
+test("should throw when using a service image with an invalid repository name", () => {
+  const app = new App()
+  const stack = new Stack(app, "Stack")
+  assert.throws(
+    () =>
+      BuildArtifacts.serviceImage(stack, "Image", {
+        account: "111111111111",
+        name: "services/my-service",
+        tag: "build-1",
+      }),
+    /Service repository name services\/my-service must be lowercase/,
   )
 })
 

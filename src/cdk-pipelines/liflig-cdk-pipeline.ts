@@ -13,7 +13,13 @@ import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs"
 import type * as s3 from "aws-cdk-lib/aws-s3"
 import * as pipelines from "aws-cdk-lib/pipelines"
 import * as constructs from "constructs"
+import type { DeployedImageEnvironment } from "../build-artifacts/service-repositories"
 import type { CloudAssemblyLookupUserParameters } from "./cloud-assembly-lookup-handler"
+import {
+  findDeployedImages,
+  markDeployedImagesStep,
+  validateDeployedImageLocations,
+} from "./mark-deployed-images"
 import {
   SlackNotification,
   type SlackNotificationProps,
@@ -335,6 +341,56 @@ export class LifligCdkPipeline extends constructs.Construct {
       },
     ]
     return { stages, synth }
+  }
+
+  /**
+   * A step that marks the images `stage` has deployed, so that the lifecycle
+   * rules of the service repositories keep them. Add it to the `post` steps
+   * of the stage:
+   *
+   * ```ts
+   * pipeline.cdkPipeline.addStage(stage, {
+   *   post: [pipeline.markDeployedImages(stage, "prod")],
+   * })
+   * ```
+   *
+   * The step tags each image with `<environment>-<tag>`, such as
+   * `prod-<tag>`. It finds the images through
+   * `BuildArtifacts.serviceImage`, so every service repository the stage
+   * references must be referenced through it, with an account, region and
+   * tag known at synth. The repositories must be in the account and region
+   * of the pipeline.
+   *
+   * The step fails if the image is not among the 10 most recently pushed
+   * images marked for the environment, since the lifecycle rules would then
+   * expire it while it runs. This happens when a stage deploys an image that
+   * was pushed before the last 10 images deployed to the environment.
+   *
+   * @throws if the stage references a service repository without
+   * `BuildArtifacts.serviceImage`, deploys no such image, or deploys one
+   * from another account or region
+   */
+  markDeployedImages(
+    stage: cdk.Stage,
+    environment: DeployedImageEnvironment,
+  ): pipelines.Step {
+    const pipelineStack = cdk.Stack.of(this)
+    const found = findDeployedImages(stage)
+    const images = found.images
+    const errors = [
+      ...found.errors,
+      ...validateDeployedImageLocations(
+        images,
+        pipelineStack.account,
+        pipelineStack.region,
+      ),
+    ]
+    if (errors.length > 0) {
+      throw new Error(
+        `Cannot mark the images of stage ${stage.stageName}: ${errors.join("; ")}`,
+      )
+    }
+    return markDeployedImagesStep(pipelineStack, environment, images)
   }
 
   addSlackNotification(

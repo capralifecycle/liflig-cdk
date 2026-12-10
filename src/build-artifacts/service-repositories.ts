@@ -153,22 +153,56 @@ export const serviceRepositoryTagMutability = (
       }
 
 /**
+ * The environments whose deployed images the service repositories keep.
+ */
+export const DEPLOYED_IMAGE_ENVIRONMENTS = ["prod", "staging"] as const
+
+/**
+ * An environment whose deployed images the service repositories keep.
+ */
+export type DeployedImageEnvironment =
+  (typeof DEPLOYED_IMAGE_ENVIRONMENTS)[number]
+
+/**
+ * How many of the most recent images deployed to each environment the
+ * service repositories keep.
+ */
+export const DEPLOYED_IMAGES_KEPT = 10
+
+/**
+ * The prefix of the tag that marks an image as deployed to `environment`.
+ */
+export const deployedImageTagPrefix = (
+  environment: DeployedImageEnvironment,
+): string => `${environment}-`
+
+/**
  * The lifecycle rules of every service repository.
  *
  * ECR never expires an image that a higher-priority rule selected, but a
- * count rule still counts it. The 50 tagged images therefore include the
- * `nd-` images that rule 2 keeps. Children of an image index are untagged,
- * and ECR does not expire them while the index exists.
+ * lower-priority count rule still counts it. The 100 tagged images therefore
+ * include the deployed and `nd-` images that the rules before it keep.
+ * Children of an image index are untagged, and ECR does not expire them while
+ * the index exists.
  */
 export const serviceRepositoryLifecycleRules = (): ecr.LifecycleRule[] => [
+  ...DEPLOYED_IMAGE_ENVIRONMENTS.map(
+    (environment, index): ecr.LifecycleRule => ({
+      rulePriority: index + 1,
+      description: `Keep the ${DEPLOYED_IMAGES_KEPT} most recent images deployed to ${environment}`,
+      tagStatus: ecr.TagStatus.TAGGED,
+      tagPrefixList: [deployedImageTagPrefix(environment)],
+      maxImageCount: DEPLOYED_IMAGES_KEPT,
+    }),
+  ),
   {
-    rulePriority: 1,
+    rulePriority: DEPLOYED_IMAGE_ENVIRONMENTS.length + 1,
     description: "Expire untagged images after 10 days",
     tagStatus: ecr.TagStatus.UNTAGGED,
     maxImageAge: cdk.Duration.days(10),
   },
   {
-    rulePriority: 2,
+    rulePriority: DEPLOYED_IMAGE_ENVIRONMENTS.length + 2,
     description:
       "Keep the 10 most recent images built from a non-default branch",
     tagStatus: ecr.TagStatus.TAGGED,
@@ -176,11 +210,11 @@ export const serviceRepositoryLifecycleRules = (): ecr.LifecycleRule[] => [
     maxImageCount: 10,
   },
   {
-    rulePriority: 3,
-    description: "Keep the 50 most recent tagged images",
+    rulePriority: DEPLOYED_IMAGE_ENVIRONMENTS.length + 3,
+    description: "Keep the 100 most recent tagged images",
     tagStatus: ecr.TagStatus.TAGGED,
     tagPatternList: ["*"],
-    maxImageCount: 50,
+    maxImageCount: 100,
   },
 ]
 

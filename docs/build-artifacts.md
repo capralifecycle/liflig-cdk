@@ -7,14 +7,17 @@
 - One ECR repository per service, named `services/<name>`, where `<name>` is the GitHub repository that builds the image. ECR only accepts lowercase letters and digits, separated by a single `.`, `_` or `-`.
 - Tags are immutable, except those matching `mutableTags`. Pushing an immutable tag that already exists fails, so every build, including a re-run, needs a new tag.
 - `mutableTags` lists up to 5 patterns for tags that may be overwritten in every service repository, such as `latest` or a build cache tag. `*` in a pattern matches any characters, but a pattern may not match every tag or be a token. A task definition should not refer to one of these tags: ECS pulls the image again whenever it starts a task, so tasks of one service could run different images.
-- Images with a mutable tag count towards the lifecycle rules like any other tagged image. Rule 3 ranks images by [push time](https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html), which ECR may not update when a tag is moved to an image that is already in the repository, so moving a mutable tag back to an older image does not reliably keep that image.
+- Images with a mutable tag count towards the lifecycle rules like any other tagged image. The count rules rank images by [push time](https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html), which ECR may not update when a tag is moved to an image that is already in the repository, so moving a mutable tag back to an older image does not reliably keep that image.
 - AWS keeps a repository that is removed from `serviceRepositories` or whose stack is deleted. Adding it back fails until the existing repository is imported with `cdk import` or deleted.
 - Construct IDs come from the name, so the order of the list does not matter.
 - Lifecycle rules, in priority order:
-  1. Untagged images expire after 10 days. Children of an image index are untagged, but ECR keeps them while the index exists.
-  2. The 10 most recent images with a tag starting with `nd-` are kept. CI uses this prefix for images built from a non-default branch. Nothing enforces it: the limited role can push any tag from any branch.
-  3. The 50 most recent tagged images are kept. ECR counts the `nd-` images kept by rule 2 among the 50, but never expires them through this rule.
-- Rule 3 also expires an image that is still running. If 50 newer tagged images are pushed while an environment stays on an older one, for example because its pipeline is blocked, ECS can no longer start new tasks from that image.
+  1. The 10 most recent images with a tag starting with `prod-` are kept. See [Keeping deployed images](#keeping-deployed-images).
+  2. The 10 most recent images with a tag starting with `staging-` are kept.
+  3. Untagged images expire after 10 days. Children of an image index are untagged, but ECR keeps them while the index exists.
+  4. The 10 most recent images with a tag starting with `nd-` are kept. CI uses this prefix for images built from a non-default branch. Nothing enforces it: the limited role can push any tag from any branch.
+  5. The 100 most recent tagged images are kept.
+- ECR never expires an image through a rule when a higher-priority rule selected it, but a lower-priority count rule still counts it. Rule 5 therefore counts the images kept by rules 1, 2 and 4 among its 100, and at least 70 places remain for other images.
+- Rule 5 also expires an image that is still running. If 100 newer tagged images are pushed while an environment stays on an older one, for example because its pipeline is blocked, ECS can no longer start new tasks from that image. Rules 1 and 2 prevent this for images that a pipeline marks as deployed.
 - Every account in `targetAccountIds` may pull from every service repository. IAM in that account decides which roles may pull.
 - The GitHub Actions roles may pull from and push to every repository under `services/`.
 
@@ -46,6 +49,39 @@ ecs.ContainerImage.fromEcrRepository(repository, tag)
 
 `fromEcrRepository` grants the task execution role pull on the repository.
 
+## Keeping deployed images
+
+ECS starts every task of a deployment from the image digest it resolved when the deployment began. If the lifecycle rules delete that image, the tasks that run keep running, but ECS cannot replace them, for example when Fargate retires a task or the service scales out. ECR does not know which images are in use, so a pipeline marks each image it deploys with a tag that rules 1 and 2 keep.
+
+Reference the image through `BuildArtifacts.serviceImage` instead of `importServiceRepository`, so the pipeline can find it:
+
+```ts
+const image = BuildArtifacts.serviceImage(this, "Image", {
+  account: "111111111111",
+  name: "my-service",
+  tag, // the tag CI pushed, such as a pipeline variable from getVariable
+})
+```
+
+Then add a step after each stage whose images should be kept:
+
+```ts
+pipeline.cdkPipeline.addStage(stagingStage, {
+  post: [pipeline.markDeployedImages(stagingStage, "staging")],
+})
+pipeline.cdkPipeline.addStage(prodStage, {
+  post: [pipeline.markDeployedImages(prodStage, "prod")],
+})
+```
+
+- After the stage has deployed, the step tags each image with `<environment>-<tag>`, such as `prod-<tag>`. Tasks keep using the tag that CI pushed.
+- The step runs after the stage, so an image that fails to deploy is never marked, and repeated failed deploys cannot push the running image out of the 10 kept images.
+- Running the step again for the same image changes nothing.
+- The step fails if the image is not among the 10 most recently pushed images marked for the environment. Rule 1 or 2 ranks by push time, not by when an image was deployed, so this happens when a stage deploys an image pushed before the last 10 images deployed there, such as a rollback past them. Deploy a more recently pushed image instead, for example by building the version again in CI.
+- The pipeline must run in the build account and region. Synth fails if the stage references a service repository without `serviceImage`, if the account, region or tag is not known at synth, or if the stage deploys no service image.
+- Run the pipeline once after adding the step, so that the images currently deployed are marked.
+- An image deployed without the pipeline, such as with a manual `cdk deploy`, is only kept by rule 5. Push it with a `prod-` or `staging-` tag to keep it.
+
 ## Aikido
 
 Set `aikido` to let Aikido scan the service repositories. It requires `serviceRepositories`.
@@ -69,7 +105,7 @@ new BuildArtifacts(this, "BuildArtifacts", {
 
 1. Add `serviceRepositories` next to `ecrRepositoryName` and deploy the build account.
 2. Push every image to both repositories, with the same tag.
-3. Switch each service to `BuildArtifacts.importServiceRepository`. Until the switch has deployed to every environment, keep the task execution role's pull grant on the shared repository, so that a rollback can still pull the old image:
+3. Switch each service to `BuildArtifacts.serviceImage`, and mark the images its staging and prod stages deploy. Until the switch has deployed to every environment, keep the task execution role's pull grant on the shared repository, so that a rollback can still pull the old image:
 
    ```ts
    const sharedRepository = ecr.Repository.fromRepositoryAttributes(this, "SharedRepository", {
