@@ -166,6 +166,12 @@
       "data": "PipelineCodePipelineBuildGenerateCloudAssemblyCdkBuildProject45DF9DF3"
     }
   ],
+  "/cdk-pipeline-cdk-source/Pipeline/CodePipeline/service/MarkDeployedImages/MarkDeployedImages/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "PipelineCodePipelineserviceMarkDeployedImages75166AD5"
+    }
+  ],
   "/cdk-pipeline-cdk-source/Pipeline/CdkPipeline/UpdatePipeline/SelfMutation/Role/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -190,6 +196,12 @@
       "data": "PipelineCodePipelineBuildGenerateCloudAssemblyCdkBuildProjectRole5D5FB735"
     }
   ],
+  "/cdk-pipeline-cdk-source/Pipeline/CodePipeline/service/MarkDeployedImages/MarkDeployedImages/Role/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "PipelineCodePipelineserviceMarkDeployedImagesRoleE811BD85"
+    }
+  ],
   "/cdk-pipeline-cdk-source/Pipeline/CdkPipeline/UpdatePipeline/SelfMutation/Role/DefaultPolicy/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -200,6 +212,12 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "PipelineCodePipelineBuildGenerateCloudAssemblyCdkBuildProjectRoleDefaultPolicy027A12A1"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/Pipeline/CodePipeline/service/MarkDeployedImages/MarkDeployedImages/Role/DefaultPolicy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "PipelineCodePipelineserviceMarkDeployedImagesRoleDefaultPolicyBBE2C2AB"
     }
   ]
 }

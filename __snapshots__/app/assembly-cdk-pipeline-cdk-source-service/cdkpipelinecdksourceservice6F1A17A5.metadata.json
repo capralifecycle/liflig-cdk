@@ -1,0 +1,56 @@
+{
+  "/cdk-pipeline-cdk-source/service/service": [
+    {
+      "type": "aws:cdk:templateFile",
+      "data": "cdkpipelinecdksourceservice6F1A17A5.template.json"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/BootstrapVersion": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "BootstrapVersion"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/CheckBootstrapVersion": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CheckBootstrapVersion"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/TaskDefinition/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "TaskDefinitionB36D86D9"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/CDKMetadata/Default": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CDKMetadata"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/CDKMetadata/Condition": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CDKMetadataAvailable"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/TaskDefinition/TaskRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "TaskDefinitionTaskRoleFD40A61D"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/TaskDefinition/ExecutionRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "TaskDefinitionExecutionRole8D61C2FB"
+    }
+  ],
+  "/cdk-pipeline-cdk-source/service/service/TaskDefinition/ExecutionRole/DefaultPolicy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "TaskDefinitionExecutionRoleDefaultPolicy1F3406F5"
+    }
+  ]
+}

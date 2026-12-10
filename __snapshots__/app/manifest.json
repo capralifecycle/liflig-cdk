@@ -7,6 +7,13 @@
         "displayName": "cdk-pipeline-cdk-source/example"
       }
     },
+    "assembly-cdk-pipeline-cdk-source-service": {
+      "type": "cdk:cloud-assembly",
+      "properties": {
+        "directoryName": "assembly-cdk-pipeline-cdk-source-service",
+        "displayName": "cdk-pipeline-cdk-source/service"
+      }
+    },
     "assembly-cdk-pipeline-cloud-assembly-example": {
       "type": "cdk:cloud-assembly",
       "properties": {

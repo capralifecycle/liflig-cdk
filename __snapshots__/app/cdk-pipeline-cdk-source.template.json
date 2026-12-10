@@ -860,6 +860,104 @@
               }
             ],
             "Name": "example"
+          },
+          {
+            "Actions": [
+              {
+                "ActionTypeId": {
+                  "Category": "Deploy",
+                  "Owner": "AWS",
+                  "Provider": "CloudFormation",
+                  "Version": "1"
+                },
+                "Configuration": {
+                  "StackName": "service-service",
+                  "Capabilities": "CAPABILITY_NAMED_IAM,CAPABILITY_AUTO_EXPAND",
+                  "RoleArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition"
+                        },
+                        ":iam::",
+                        {
+                          "Ref": "AWS::AccountId"
+                        },
+                        ":role/cdk-hnb659fds-cfn-exec-role-",
+                        {
+                          "Ref": "AWS::AccountId"
+                        },
+                        "-",
+                        {
+                          "Ref": "AWS::Region"
+                        }
+                      ]
+                    ]
+                  },
+                  "ActionMode": "CREATE_UPDATE",
+                  "TemplatePath": "GenerateCloudAssembly_Output::assembly-cdk-pipeline-cdk-source-service/cdkpipelinecdksourceservice6F1A17A5.template.json"
+                },
+                "InputArtifacts": [
+                  {
+                    "Name": "GenerateCloudAssembly_Output"
+                  }
+                ],
+                "Name": "service.Deploy",
+                "RoleArn": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition"
+                      },
+                      ":iam::",
+                      {
+                        "Ref": "AWS::AccountId"
+                      },
+                      ":role/cdk-hnb659fds-deploy-role-",
+                      {
+                        "Ref": "AWS::AccountId"
+                      },
+                      "-",
+                      {
+                        "Ref": "AWS::Region"
+                      }
+                    ]
+                  ]
+                },
+                "RunOrder": 1
+              },
+              {
+                "ActionTypeId": {
+                  "Category": "Build",
+                  "Owner": "AWS",
+                  "Provider": "CodeBuild",
+                  "Version": "1"
+                },
+                "Configuration": {
+                  "ProjectName": {
+                    "Ref": "PipelineCodePipelineserviceMarkDeployedImages75166AD5"
+                  }
+                },
+                "InputArtifacts": [
+                  {
+                    "Name": "GenerateCloudAssembly_Output"
+                  }
+                ],
+                "Name": "MarkDeployedImages",
+                "RoleArn": {
+                  "Fn::GetAtt": [
+                    "PipelineCdkPipelineCodeBuildActionRole1C961342",
+                    "Arn"
+                  ]
+                },
+                "RunOrder": 2
+              }
+            ],
+            "Name": "service"
           }
         ],
         "Tags": [
@@ -1504,6 +1602,280 @@
         "aws:cdk:path": "cdk-pipeline-cdk-source/Pipeline/CodePipeline/Build/GenerateCloudAssembly/CdkBuildProject/Resource"
       }
     },
+    "PipelineCodePipelineserviceMarkDeployedImagesRoleE811BD85": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "codebuild.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "my-project"
+          },
+          {
+            "Key": "SourceRepo",
+            "Value": "github/capralifecycle/liflig-cdk"
+          },
+          {
+            "Key": "StackName",
+            "Value": "cdk-pipeline-cdk-source"
+          }
+        ]
+      },
+      "Metadata": {
+        "aws:cdk:path": "cdk-pipeline-cdk-source/Pipeline/CodePipeline/service/MarkDeployedImages/MarkDeployedImages/Role/Resource"
+      }
+    },
+    "PipelineCodePipelineserviceMarkDeployedImagesRoleDefaultPolicyBBE2C2AB": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogGroup",
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition"
+                      },
+                      ":logs:",
+                      {
+                        "Ref": "AWS::Region"
+                      },
+                      ":",
+                      {
+                        "Ref": "AWS::AccountId"
+                      },
+                      ":log-group:/aws/codebuild/",
+                      {
+                        "Ref": "PipelineCodePipelineserviceMarkDeployedImages75166AD5"
+                      }
+                    ]
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition"
+                      },
+                      ":logs:",
+                      {
+                        "Ref": "AWS::Region"
+                      },
+                      ":",
+                      {
+                        "Ref": "AWS::AccountId"
+                      },
+                      ":log-group:/aws/codebuild/",
+                      {
+                        "Ref": "PipelineCodePipelineserviceMarkDeployedImages75166AD5"
+                      },
+                      ":*"
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": [
+                "codebuild:CreateReportGroup",
+                "codebuild:CreateReport",
+                "codebuild:UpdateReport",
+                "codebuild:BatchPutTestCases",
+                "codebuild:BatchPutCodeCoverages"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":codebuild:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":report-group/",
+                    {
+                      "Ref": "PipelineCodePipelineserviceMarkDeployedImages75166AD5"
+                    },
+                    "-*"
+                  ]
+                ]
+              }
+            },
+            {
+              "Action": [
+                "ecr:BatchGetImage",
+                "ecr:DescribeImages",
+                "ecr:PutImage"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":ecr:eu-west-1:112233445566:repository/services/example-service"
+                  ]
+                ]
+              }
+            },
+            {
+              "Action": [
+                "s3:GetObject*",
+                "s3:GetBucket*",
+                "s3:List*"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "PipelineCodePipelineArtifactsBucket9E5E7047",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "PipelineCodePipelineArtifactsBucket9E5E7047",
+                          "Arn"
+                        ]
+                      },
+                      "/*"
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": [
+                "kms:Decrypt",
+                "kms:DescribeKey"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "PipelineCodePipelineArtifactsBucketEncryptionKey0E77C3AE",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "kms:Decrypt",
+                "kms:Encrypt",
+                "kms:ReEncrypt*",
+                "kms:GenerateDataKey*"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "PipelineCodePipelineArtifactsBucketEncryptionKey0E77C3AE",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "PipelineCodePipelineserviceMarkDeployedImagesRoleDefaultPolicyBBE2C2AB",
+        "Roles": [
+          {
+            "Ref": "PipelineCodePipelineserviceMarkDeployedImagesRoleE811BD85"
+          }
+        ]
+      },
+      "Metadata": {
+        "aws:cdk:path": "cdk-pipeline-cdk-source/Pipeline/CodePipeline/service/MarkDeployedImages/MarkDeployedImages/Role/DefaultPolicy/Resource"
+      }
+    },
+    "PipelineCodePipelineserviceMarkDeployedImages75166AD5": {
+      "Type": "AWS::CodeBuild::Project",
+      "Properties": {
+        "Artifacts": {
+          "Type": "CODEPIPELINE"
+        },
+        "Cache": {
+          "Type": "NO_CACHE"
+        },
+        "Description": "Pipeline step cdk-pipeline-cdk-source/CodePipeline/service/MarkDeployedImages",
+        "EncryptionKey": {
+          "Fn::GetAtt": [
+            "PipelineCodePipelineArtifactsBucketEncryptionKey0E77C3AE",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "ComputeType": "BUILD_GENERAL1_SMALL",
+          "Image": "aws/codebuild/standard:7.0",
+          "ImagePullCredentialsType": "CODEBUILD",
+          "PrivilegedMode": false,
+          "Type": "LINUX_CONTAINER"
+        },
+        "ServiceRole": {
+          "Fn::GetAtt": [
+            "PipelineCodePipelineserviceMarkDeployedImagesRoleE811BD85",
+            "Arn"
+          ]
+        },
+        "Source": {
+          "BuildSpec": "{\n  \"version\": \"0.2\",\n  \"phases\": {\n    \"build\": {\n      \"commands\": [\n        \"cat > mark-deployed-image.sh <<'MARK_DEPLOYED_IMAGE'\\n#!/usr/bin/env bash\\n# Tags an image in an ECR repository with <prefix><tag> to mark it as deployed,\\n# so that the repository's lifecycle rule for that prefix keeps it.\\n#\\n# Fails if the image does not exist, if <prefix><tag> already marks another\\n# image, or if the lifecycle rule would not keep the image because at least\\n# <keep> images with the prefix were pushed after it.\\n#\\n# Usage: mark-deployed-image.sh <registry-id> <region> <repository> <tag> <prefix> <keep>\\nset -euo pipefail\\n\\nregistry_id=$1\\nregion=$2\\nrepository=$3\\ntag=$4\\nprefix=$5\\nkeep=$6\\nmark=\\\"$prefix$tag\\\"\\n\\necr() {\\n  aws ecr \\\"$1\\\" --region \\\"$region\\\" --registry-id \\\"$registry_id\\\" \\\\\\n    --repository-name \\\"$repository\\\" \\\"${@:2}\\\"\\n}\\n\\nimage_by_tag() {\\n  ecr batch-get-image --image-ids \\\"imageTag=$1\\\" --output json \\\\\\n    --accepted-media-types \\\\\\n    application/vnd.oci.image.index.v1+json \\\\\\n    application/vnd.oci.image.manifest.v1+json \\\\\\n    application/vnd.docker.distribution.manifest.list.v2+json \\\\\\n    application/vnd.docker.distribution.manifest.v2+json\\n}\\n\\ndigest_of() {\\n  jq -r '.images[0].imageId.imageDigest // empty'\\n}\\n\\nmarked_digest() {\\n  image_by_tag \\\"$mark\\\" | digest_of\\n}\\n\\nimage=$(image_by_tag \\\"$tag\\\")\\ndigest=$(digest_of <<<\\\"$image\\\")\\nif [ -z \\\"$digest\\\" ]; then\\n  echo \\\"$repository:$tag does not exist\\\" >&2\\n  exit 1\\nfi\\n\\nmarked=$(marked_digest)\\nif [ -z \\\"$marked\\\" ]; then\\n  # The manifest is written to a file so that its bytes, and therefore its\\n  # digest, stay exactly as stored.\\n  manifest_file=$(mktemp)\\n  jq -j '.images[0].imageManifest' <<<\\\"$image\\\" >\\\"$manifest_file\\\"\\n  media_type=$(jq -r '.images[0].imageManifestMediaType' <<<\\\"$image\\\")\\n  if ecr put-image --image-tag \\\"$mark\\\" --image-digest \\\"$digest\\\" \\\\\\n    --image-manifest \\\"file://$manifest_file\\\" \\\\\\n    --image-manifest-media-type \\\"$media_type\\\" >/dev/null; then\\n    marked=$digest\\n  else\\n    marked=$(marked_digest)\\n  fi\\n  rm -f \\\"$manifest_file\\\"\\nfi\\n\\nif [ -z \\\"$marked\\\" ]; then\\n  echo \\\"Could not tag $repository:$tag with $mark\\\" >&2\\n  exit 1\\nfi\\nif [ \\\"$marked\\\" != \\\"$digest\\\" ]; then\\n  echo \\\"$repository:$mark marks $marked, not $repository:$tag ($digest)\\\" >&2\\n  exit 1\\nfi\\n\\n# The image counts as marked even if the listing does not show the new tag yet.\\nrank=$(\\n  ecr describe-images --filter tagStatus=TAGGED --output json |\\n    jq --arg prefix \\\"$prefix\\\" --arg digest \\\"$digest\\\" '\\n      [.imageDetails[]\\n        | select(.imageDigest == $digest or any(.imageTags[]; startswith($prefix)))]\\n      | sort_by(.imagePushedAt) | reverse | map(.imageDigest) | index($digest)'\\n)\\nif [ \\\"$rank\\\" = null ] || [ \\\"$rank\\\" -ge \\\"$keep\\\" ]; then\\n  echo \\\"$repository:$tag is not among the $keep most recently pushed images tagged $prefix*, so the lifecycle rules would expire it while it runs. Deploy a more recently pushed image instead, for example by building this version again in CI.\\\" >&2\\n  exit 1\\nfi\\n\\necho \\\"Marked $repository:$tag ($digest) with $mark\\\"\\nMARK_DEPLOYED_IMAGE\",\n        \"bash mark-deployed-image.sh 112233445566 eu-west-1 services/example-service 20260101-120000z-1234567890-abcd1234-main prod- 10\"\n      ]\n    }\n  }\n}",
+          "Type": "CODEPIPELINE"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "my-project"
+          },
+          {
+            "Key": "SourceRepo",
+            "Value": "github/capralifecycle/liflig-cdk"
+          },
+          {
+            "Key": "StackName",
+            "Value": "cdk-pipeline-cdk-source"
+          }
+        ]
+      },
+      "Metadata": {
+        "aws:cdk:path": "cdk-pipeline-cdk-source/Pipeline/CodePipeline/service/MarkDeployedImages/MarkDeployedImages/Resource"
+      }
+    },
     "PipelinePipelineTriggerDBF83560": {
       "Type": "AWS::Events::Rule",
       "Properties": {
@@ -1637,6 +2009,20 @@
               "Resource": {
                 "Fn::GetAtt": [
                   "PipelineCdkPipelineUpdatePipelineSelfMutation3D8B717E",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "codebuild:BatchGetBuilds",
+                "codebuild:StartBuild",
+                "codebuild:StopBuild"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "PipelineCodePipelineserviceMarkDeployedImages75166AD5",
                   "Arn"
                 ]
               }
