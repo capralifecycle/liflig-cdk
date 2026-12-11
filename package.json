@@ -62,7 +62,7 @@
     "esbuild": "0.28.2",
     "lefthook": "2.3.2",
     "npm-check-updates": "23.1.1",
-    "semantic-release": "26.0.1",
+    "semantic-release": "26.0.2",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   },
