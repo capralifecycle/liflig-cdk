@@ -68,7 +68,12 @@ interface Props {
    * Lifecycle rules, in priority order:
    * - Untagged images expire after 10 days.
    * - The 10 most recent images with a tag starting with `nd-` are kept.
-   * - The 50 most recent tagged images are kept, `nd-` images included.
+   * - The {@link ServiceRepositoryProps.maxTaggedImages} most recent tagged
+   *   images are kept, `nd-` images included. Defaults to 500.
+   *
+   * No rule expires a tagged image by age, so an environment that is rarely
+   * deployed keeps its image until that many newer tagged images, `nd-`
+   * images included, are pushed.
    *
    * The CI roles may push to and pull from every service repository, and
    * {@link targetAccountIds} may pull from them.
@@ -371,7 +376,9 @@ export class BuildArtifacts extends constructs.Construct {
         repositoryName: serviceRepositoryName(service.name),
         ...serviceRepositoryTagMutability(props.mutableTags ?? []),
         removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
-        lifecycleRules: serviceRepositoryLifecycleRules(),
+        lifecycleRules: serviceRepositoryLifecycleRules(
+          service.maxTaggedImages,
+        ),
       })
       if (props.aikido) {
         cdk.Tags.of(repo).add(

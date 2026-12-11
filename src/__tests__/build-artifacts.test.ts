@@ -435,23 +435,27 @@ test("should create service repositories with immutable tags that are retained o
   })
 })
 
-test("should expire untagged images and keep the most recent nd- and tagged images", () => {
-  const repositories = Template.fromStack(
-    serviceRepositoriesStack(),
-  ).findResources("AWS::ECR::Repository")
+const lifecycleSelections = (stack: Stack, repositoryName: string) => {
+  const repositories = Template.fromStack(stack).findResources(
+    "AWS::ECR::Repository",
+  )
   const repository = Object.values(repositories).find(
-    (r) => r.Properties.RepositoryName === "services/my-service",
+    (r) => r.Properties.RepositoryName === repositoryName,
   )
   const policy = JSON.parse(
     repository?.Properties.LifecyclePolicy.LifecyclePolicyText,
   )
+  return policy.rules.map(
+    (rule: { rulePriority: number; selection: Record<string, unknown> }) => ({
+      priority: rule.rulePriority,
+      ...rule.selection,
+    }),
+  )
+}
+
+test("should expire untagged images and keep the most recent nd- and tagged images", () => {
   assert.deepStrictEqual(
-    policy.rules.map(
-      (rule: { rulePriority: number; selection: Record<string, unknown> }) => ({
-        priority: rule.rulePriority,
-        ...rule.selection,
-      }),
-    ),
+    lifecycleSelections(serviceRepositoriesStack(), "services/my-service"),
     [
       {
         priority: 1,
@@ -472,10 +476,71 @@ test("should expire untagged images and keep the most recent nd- and tagged imag
         tagStatus: "tagged",
         tagPatternList: ["*"],
         countType: "imageCountMoreThan",
-        countNumber: 50,
+        countNumber: 500,
       },
     ],
   )
+})
+
+test("should keep the number of tagged images set for a service and the default for the others", () => {
+  const stack = serviceRepositoriesStack({
+    serviceRepositories: [
+      { name: "my-service", maxTaggedImages: 1000 },
+      { name: "other-service" },
+    ],
+  })
+  const countNumbers = (repositoryName: string) =>
+    lifecycleSelections(stack, repositoryName).map(
+      (selection: { countNumber: number }) => selection.countNumber,
+    )
+  assert.deepStrictEqual(countNumbers("services/my-service"), [10, 10, 1000])
+  assert.deepStrictEqual(countNumbers("services/other-service"), [10, 10, 500])
+})
+
+for (const maxTaggedImages of [1, 500]) {
+  test(`should accept ${maxTaggedImages} as the number of tagged images`, () => {
+    const errors = validateBuildArtifactsProps({
+      bucketName: "my-bucket",
+      serviceRepositories: [{ name: "my-service", maxTaggedImages }],
+    })
+    assert.deepStrictEqual(errors, [])
+  })
+}
+
+for (const maxTaggedImages of [
+  0,
+  -1,
+  10.5,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  1e21,
+]) {
+  test(`should fail validation on ${maxTaggedImages} as the number of tagged images`, () => {
+    const errors = validateBuildArtifactsProps({
+      bucketName: "my-bucket",
+      serviceRepositories: [{ name: "my-service", maxTaggedImages }],
+    })
+    assert.deepStrictEqual(errors, [
+      `maxTaggedImages of service repository my-service must be a positive whole number, but is ${maxTaggedImages}`,
+    ])
+  })
+}
+
+test("should fail validation on a number of tagged images that is a token", () => {
+  const stack = new Stack(new App(), "Stack")
+  const errors = validateBuildArtifactsProps({
+    bucketName: "my-bucket",
+    serviceRepositories: [
+      {
+        name: "my-service",
+        maxTaggedImages: new CfnParameter(stack, "Count", { type: "Number" })
+          .valueAsNumber,
+      },
+    ],
+  })
+  assert.deepStrictEqual(errors, [
+    "maxTaggedImages of service repository my-service must be a literal number, not a token",
+  ])
 })
 
 test("should keep logical IDs when service repositories are reordered", () => {

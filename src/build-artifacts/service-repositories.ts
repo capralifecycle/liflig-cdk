@@ -19,7 +19,24 @@ export interface ServiceRepositoryProps {
    * @default "capralifecycle"
    */
   owner?: string
+  /**
+   * How many of the most recently pushed tagged images to keep. ECR counts
+   * `nd-` images among them but never expires them through this rule, so
+   * they take places that would otherwise keep default-branch images. Older
+   * tagged images expire, even while an environment still runs one, and ECS
+   * can then no longer start tasks from it.
+   *
+   * Set it above the number of tagged images, `nd-` images included, that CI
+   * can push between two deploys of the environment that is deployed least
+   * often. Must be a positive whole number.
+   *
+   * @default 500
+   */
+  maxTaggedImages?: number
 }
+
+const DEFAULT_MAX_TAGGED_IMAGES = 500
+const NON_DEFAULT_BRANCH_IMAGES = 10
 
 const SERVICE_REPOSITORY_PREFIX = "services/"
 const MAX_REPOSITORY_NAME_LENGTH = 256
@@ -70,6 +87,26 @@ export const validateServiceRepositoryName = (name: string): string[] => [
       ]),
 ]
 
+const validateMaxTaggedImages = ({
+  name,
+  maxTaggedImages,
+}: ServiceRepositoryProps): string[] => {
+  if (maxTaggedImages === undefined) {
+    return []
+  }
+  if (cdk.Token.isUnresolved(maxTaggedImages)) {
+    return [
+      `maxTaggedImages of service repository ${name} must be a literal number, not a token`,
+    ]
+  }
+  if (!Number.isSafeInteger(maxTaggedImages) || maxTaggedImages < 1) {
+    return [
+      `maxTaggedImages of service repository ${name} must be a positive whole number, but is ${maxTaggedImages}`,
+    ]
+  }
+  return []
+}
+
 /**
  * Returns a list of validation error messages. An empty list means the
  * repositories are valid.
@@ -84,6 +121,7 @@ export const validateServiceRepositories = (
       : [
           `Owner ${repository.owner} of service repository ${repository.name} contains invalid characters`,
         ]),
+    ...validateMaxTaggedImages(repository),
   ])
   const names = repositories.map((repository) => repository.name)
   const duplicates = new Set(
@@ -153,14 +191,16 @@ export const serviceRepositoryTagMutability = (
       }
 
 /**
- * The lifecycle rules of every service repository.
+ * The lifecycle rules of a service repository.
  *
  * ECR never expires an image that a higher-priority rule selected, but a
- * count rule still counts it. The 50 tagged images therefore include the
- * `nd-` images that rule 2 keeps. Children of an image index are untagged,
- * and ECR does not expire them while the index exists.
+ * count rule still counts it. The `maxTaggedImages` tagged images therefore
+ * include `nd-` images, which rule 3 never expires. Children of an image
+ * index are untagged, and ECR does not expire them while the index exists.
  */
-export const serviceRepositoryLifecycleRules = (): ecr.LifecycleRule[] => [
+export const serviceRepositoryLifecycleRules = (
+  maxTaggedImages = DEFAULT_MAX_TAGGED_IMAGES,
+): ecr.LifecycleRule[] => [
   {
     rulePriority: 1,
     description: "Expire untagged images after 10 days",
@@ -169,18 +209,17 @@ export const serviceRepositoryLifecycleRules = (): ecr.LifecycleRule[] => [
   },
   {
     rulePriority: 2,
-    description:
-      "Keep the 10 most recent images built from a non-default branch",
+    description: `Keep the ${NON_DEFAULT_BRANCH_IMAGES} most recent images built from a non-default branch`,
     tagStatus: ecr.TagStatus.TAGGED,
     tagPrefixList: ["nd-"],
-    maxImageCount: 10,
+    maxImageCount: NON_DEFAULT_BRANCH_IMAGES,
   },
   {
     rulePriority: 3,
-    description: "Keep the 50 most recent tagged images",
+    description: `Keep the ${maxTaggedImages} most recent tagged images`,
     tagStatus: ecr.TagStatus.TAGGED,
     tagPatternList: ["*"],
-    maxImageCount: 50,
+    maxImageCount: maxTaggedImages,
   },
 ]
 
