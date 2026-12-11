@@ -13,8 +13,10 @@
 - Lifecycle rules, in priority order:
   1. Untagged images expire after 10 days. Children of an image index are untagged, but ECR keeps them while the index exists.
   2. The 10 most recent images with a tag starting with `nd-` are kept. CI uses this prefix for images built from a non-default branch. Nothing enforces it: the limited role can push any tag from any branch.
-  3. The 50 most recent tagged images are kept. ECR counts the `nd-` images kept by rule 2 among the 50, but never expires them through this rule.
-- Rule 3 also expires an image that is still running. If 50 newer tagged images are pushed while an environment stays on an older one, for example because its pipeline is blocked, ECS can no longer start new tasks from that image.
+  3. The `maxTaggedImages` most recent tagged images are kept, 500 unless set per service. ECR counts `nd-` images among them, but never expires them through this rule.
+- No rule expires a tagged image by age. An image expires only once `maxTaggedImages` newer tagged images are pushed. At 10 pushes a week, 500 images last about a year.
+- Rule 3 also expires an image that is still running. ECR does not know which images are in use, so if `maxTaggedImages` newer tagged images are pushed while an environment stays on an older one, ECS can no longer start new tasks from that image.
+- Set `maxTaggedImages` on a service above the number of tagged images, `nd-` images included, that its CI can push between two deploys of the environment that is deployed least often. It must be a positive whole number.
 - Every account in `targetAccountIds` may pull from every service repository. IAM in that account decides which roles may pull.
 - The GitHub Actions roles may pull from and push to every repository under `services/`.
 
@@ -27,7 +29,7 @@ new BuildArtifacts(this, "BuildArtifacts", {
   },
   serviceRepositories: [
     { name: "my-service", owner: "my-org" },
-    { name: "other-service", owner: "my-org" },
+    { name: "other-service", owner: "my-org", maxTaggedImages: 1000 },
   ],
 })
 ```
