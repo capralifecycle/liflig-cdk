@@ -54,7 +54,7 @@
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@liflig/cdk-snapshot": "1.2.0",
-    "@types/aws-lambda": "8.10.164",
+    "@types/aws-lambda": "8.10.165",
     "@types/node": "26.6.11",
     "aws-cdk": "2.1149.0",
     "aws-cdk-lib": "2.275.0",
