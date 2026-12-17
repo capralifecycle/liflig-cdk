@@ -60,7 +60,7 @@ export class ServiceAlarms extends constructs.Construct {
     this.warningAction = props.warningAction
     this.serviceName = props.serviceName
     this.logHandler = props.logHandler
-    this.addLogHandlerPermissions = props.addLogHandlerPermissions ?? false
+    this.addLogHandlerPermissions = props.addLogHandlerPermissions ?? true
   }
 
   /**

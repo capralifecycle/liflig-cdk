@@ -64,7 +64,7 @@ export class LambdaAlarms extends constructs.Construct {
     this.warningAction = props.warningAction
     this.lambdaFunction = props.lambdaFunction
     this.logHandler = props.logHandler
-    this.addLogHandlerPermissions = props.addLogHandlerPermissions ?? false
+    this.addLogHandlerPermissions = props.addLogHandlerPermissions ?? true
   }
 
   /**

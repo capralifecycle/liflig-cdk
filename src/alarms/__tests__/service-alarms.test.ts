@@ -1,4 +1,3 @@
-import assert from "node:assert/strict"
 import { test } from "node:test"
 import { cdkTemplate, configureCdkSnapshots } from "@liflig/cdk-snapshot/node"
 import { App, Stack } from "aws-cdk-lib"
@@ -76,7 +75,7 @@ test("does not create single 5xx alarm when disabled", (t) => {
   t.assert.snapshot(cdkTemplate(stack))
 })
 
-test("log group receives exactly two subscription filters when logHandler is present", () => {
+test("logHandler gets a subscription filter and a logs.amazonaws.com invoke permission per alarm", () => {
   const app = new App()
   const supportStack = new Stack(app, "SupportStack-SubCount")
   const stack = new Stack(app, "Stack-SubCount")
@@ -102,15 +101,20 @@ test("log group receives exactly two subscription filters when logHandler is pre
   alarms.addJsonErrorAlarm({ logGroup })
   alarms.addUncaughtJavaExceptionAlarm({ logGroup, enabled: true })
 
-  const template = app.synth().getStackByName(stack.stackName).template
-  const subs = Object.values(template.Resources).filter(
-    (r: any) => r.Type === "AWS::Logs::SubscriptionFilter",
+  const template = Template.fromStack(stack)
+  template.resourceCountIs("AWS::Logs::SubscriptionFilter", 2)
+  template.resourceCountIs("AWS::Lambda::Permission", 2)
+  template.resourcePropertiesCountIs(
+    "AWS::Lambda::Permission",
+    {
+      Action: "lambda:InvokeFunction",
+      Principal: "logs.amazonaws.com",
+    },
+    2,
   )
-
-  assert.strictEqual(subs.length, 2)
 })
 
-test("logHandler gets no permissions by default", () => {
+test("invoke permissions for logs.amazonaws.com per subscription filter can be disabled", () => {
   const app = new App()
   const stack = new Stack(app, "Stack-LogHandler")
 
@@ -128,37 +132,11 @@ test("logHandler gets no permissions by default", () => {
     warningAction: action,
     serviceName: "svc",
     logHandler: handlerFn,
+    addLogHandlerPermissions: false,
   })
   const logGroup = new logs.LogGroup(stack, "LogGroup")
   alarms.addJsonErrorAlarm({ logGroup })
   alarms.addUncaughtJavaExceptionAlarm({ logGroup, enabled: true })
 
   Template.fromStack(stack).resourceCountIs("AWS::Lambda::Permission", 0)
-})
-
-test("addLogHandlerPermissions adds a permission per subscription filter", () => {
-  const app = new App()
-  const stack = new Stack(app, "Stack-LogHandler")
-
-  const topic = new sns.Topic(stack, "Topic")
-  const action = new cloudwatchActions.SnsAction(topic)
-
-  const handlerFn = new lambda.Function(stack, "Handler", {
-    runtime: lambda.Runtime.NODEJS_24_X,
-    handler: "index.handler",
-    code: lambda.Code.fromInline("exports.handler = async () => {}"),
-  })
-
-  const alarms = new ServiceAlarms(stack, "Alarms", {
-    alarmAction: action,
-    warningAction: action,
-    serviceName: "svc",
-    logHandler: handlerFn,
-    addLogHandlerPermissions: true,
-  })
-  const logGroup = new logs.LogGroup(stack, "LogGroup")
-  alarms.addJsonErrorAlarm({ logGroup })
-  alarms.addUncaughtJavaExceptionAlarm({ logGroup, enabled: true })
-
-  Template.fromStack(stack).resourceCountIs("AWS::Lambda::Permission", 2)
 })
