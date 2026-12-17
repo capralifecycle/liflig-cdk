@@ -24,6 +24,13 @@ export interface ServiceAlarmsProps extends cdk.StackProps {
    * If provided, subscription filters will be created to forward matching logs.
    */
   logHandler?: lambda.IFunction
+  /**
+   * Add a permission for each subscription filter that lets CloudWatch Logs
+   * invoke `logHandler`.
+   * Set to false if a permission for allowing CloudWatch Logs to invoke `logHandler` already exist.
+   * See https://github.com/capralifecycle/liflig-cdk/pull/479 for the motivation behind this flag.
+   * @default true
+   */
   addLogHandlerPermissions?: boolean
 }
 
