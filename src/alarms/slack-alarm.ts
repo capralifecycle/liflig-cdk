@@ -23,6 +23,7 @@ export interface SlackAlarmProps {
    * NOTE: Incoming webhooks created through legacy custom integrations in Slack are not supported.
    */
   slackWebhookUrlSecret: secretsmanager.ISecret
+  allowLogHandlerInvokeFromAllLogGroups?: boolean
 }
 
 /**
@@ -82,16 +83,18 @@ export class SlackAlarm extends constructs.Construct {
     props.slackWebhookUrlSecret.grantRead(slackLambda)
 
     // https://github.com/capralifecycle/liflig-cdk/pull/479
-    this.logHandler.addPermission("AllowInvokeFromCloudWatchLogs", {
-      principal: new iam.ServicePrincipal("logs.amazonaws.com"),
-      sourceAccount: Stack.of(this).account,
-      sourceArn: Stack.of(this).formatArn({
-        service: "logs",
-        resource: "log-group",
-        resourceName: "*",
-        arnFormat: ArnFormat.COLON_RESOURCE_NAME,
-      }),
-    })
+    if (props.allowLogHandlerInvokeFromAllLogGroups ?? false) {
+      this.logHandler.addPermission("AllowInvokeFromCloudWatchLogs", {
+        principal: new iam.ServicePrincipal("logs.amazonaws.com"),
+        sourceAccount: Stack.of(this).account,
+        sourceArn: Stack.of(this).formatArn({
+          service: "logs",
+          resource: "log-group",
+          resourceName: "*",
+          arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+        }),
+      })
+    }
 
     slackLambda.addPermission("InvokePermission", {
       action: "lambda:InvokeFunction",
