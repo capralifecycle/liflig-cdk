@@ -24,6 +24,14 @@ export interface ServiceAlarmsProps extends cdk.StackProps {
    * If provided, subscription filters will be created to forward matching logs.
    */
   logHandler?: lambda.IFunction
+  /**
+   * Add a permission for each subscription filter that lets CloudWatch Logs
+   * invoke `logHandler`.
+   * Set to false if a permission for allowing CloudWatch Logs to invoke `logHandler` already exist.
+   * See https://github.com/capralifecycle/liflig-cdk/pull/479 for the motivation behind this flag.
+   * @default true
+   */
+  addLogHandlerPermissions?: boolean
 }
 
 /**
@@ -39,6 +47,7 @@ export class ServiceAlarms extends constructs.Construct {
   private readonly warningAction: cloudwatch.IAlarmAction
   private readonly serviceName: string
   private readonly logHandler?: lambda.IFunction
+  private readonly addLogHandlerPermissions: boolean
 
   constructor(
     scope: constructs.Construct,
@@ -51,6 +60,7 @@ export class ServiceAlarms extends constructs.Construct {
     this.warningAction = props.warningAction
     this.serviceName = props.serviceName
     this.logHandler = props.logHandler
+    this.addLogHandlerPermissions = props.addLogHandlerPermissions ?? true
   }
 
   /**
@@ -113,7 +123,9 @@ export class ServiceAlarms extends constructs.Construct {
       props.logGroup.addSubscriptionFilter(
         "liflig-cdk-log-content-to-slack-error-subscription",
         {
-          destination: new logsDestinations.LambdaDestination(this.logHandler),
+          destination: new logsDestinations.LambdaDestination(this.logHandler, {
+            addPermissions: this.addLogHandlerPermissions,
+          }),
           filterPattern: jsonErrorFilterPattern(),
         },
       )
@@ -174,6 +186,9 @@ export class ServiceAlarms extends constructs.Construct {
           {
             destination: new logsDestinations.LambdaDestination(
               this.logHandler,
+              {
+                addPermissions: this.addLogHandlerPermissions,
+              },
             ),
             filterPattern: filterPattern,
           },
