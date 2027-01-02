@@ -68,7 +68,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-ssm": "3.1198.0",
-    "@capraconsulting/webapp-deploy-lambda": "2.5.228",
+    "@capraconsulting/webapp-deploy-lambda": "2.5.229",
     "aws-jwt-verify": "5.2.1"
   },
   "peerDependencies": {
