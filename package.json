@@ -57,7 +57,7 @@
     "@types/aws-lambda": "8.10.166",
     "@types/node": "26.6.12",
     "aws-cdk": "2.1153.0",
-    "aws-cdk-lib": "2.275.0",
+    "aws-cdk-lib": "2.280.1",
     "constructs": "10.8.1",
     "esbuild": "0.28.2",
     "lefthook": "2.3.3",
